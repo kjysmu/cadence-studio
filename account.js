@@ -270,6 +270,7 @@
               ? 'Your results are saved on this device. Sync will retry.'
               : 'Keep this tab open while Cadence retries the upload.';
           if (error.message.startsWith('Open the latest')) view.detail = error.message;
+          if (error.syncMessage && !changed) view.detail = error.syncMessage;
           if (!changed) {
             retry = setTimeout(() => {
               if (!document.hidden) sync();

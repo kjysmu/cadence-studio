@@ -33,8 +33,17 @@
     });
     if (response.status === 401) throw accountChanged();
     const data = await response.json();
-    if (['token_auth_failed', 'reauth_required'].includes(data.error?.code || data.code)) throw accountChanged();
-    if (!response.ok || data.success === false) throw Error('Puter could not complete the request.');
+    const code = data.error?.code || data.code;
+    if (['token_auth_failed', 'reauth_required'].includes(code)) throw accountChanged();
+    if (!response.ok || data.success === false) {
+      const error = Error('Puter could not complete the request.');
+      if (response.status === 402) {
+        error.syncMessage = 'Check your usage allowance in Puter, then choose Sync now.';
+      } else if (['email_confirmation_required', 'phone_verification_required', 'card_verification_required'].includes(code)) {
+        error.syncMessage = 'Puter needs to verify your account. Complete verification in Puter, then choose Sync now.';
+      }
+      throw error;
+    }
     return data;
   }
   async function signIn() {
@@ -43,10 +52,13 @@
     const result = await sdk.auth.signIn({ attempt_temp_user_creation: false, request_auth: true });
     if (!result?.success || !result.token) throw Error('Puter did not finish signing you in.');
     const user = await request(result.token, '/whoami');
-    if (!user.uuid || !user.username || user.is_temp) throw Error('Choose a permanent Puter account to save your progress.');
+    if (!user.uuid || !user.username || user.is_temp) {
+      throw Error('Choose a permanent Puter account to save your progress.');
+    }
     const fingerprint = await digest(result.token);
     if (sdk.authToken !== result.token) throw accountChanged();
-    localStorage.setItem(sessionKey, JSON.stringify({ id: 'puter.' + user.uuid, name: user.username, fingerprint }));
+    const owner = { id: 'puter.' + user.uuid, name: user.username, fingerprint };
+    localStorage.setItem(sessionKey, JSON.stringify(owner));
   }
   function signOut() {
     localStorage.removeItem(sessionKey);
@@ -61,7 +73,9 @@
       try {
         return await request(token, path, body);
       } catch (error) {
-        if (error.status === 401 && session()?.fingerprint === owner.fingerprint) localStorage.removeItem(sessionKey);
+        if (error.status === 401 && session()?.fingerprint === owner.fingerprint) {
+          localStorage.removeItem(sessionKey);
+        }
         throw error;
       }
     }
@@ -80,16 +94,21 @@
       // A large legacy baseline can exceed Puter's per-key limit. Publish its
       // manifest only after all the immutable parts are readable.
       if (data.length > chunkSize) {
-        const hash = await digest(data), parts = Math.ceil(data.length / chunkSize);
-        for (let i = 0; i < parts; i++) await write(partKey(hash, i), data.slice(i * chunkSize, (i + 1) * chunkSize));
+        const hash = await digest(data);
+        const parts = Math.ceil(data.length / chunkSize);
+        for (let i = 0; i < parts; i++) {
+          await write(partKey(hash, i), data.slice(i * chunkSize, (i + 1) * chunkSize));
+        }
         value = { hash, parts };
       }
       return write(recordPrefix + record.id, value);
     }
     async function read(key, value) {
       if (typeof value !== 'string') {
-        if (!/^[a-f0-9]{64}$/.test(value?.hash) || !Number.isSafeInteger(value.parts) || value.parts < 1 || value.parts > 100)
+        if (!/^[a-f0-9]{64}$/.test(value?.hash) ||
+            !Number.isSafeInteger(value.parts) || value.parts < 1 || value.parts > 100) {
           throw Error('The progress record could not be read.');
+        }
         let data = '';
         for (let i = 0; i < value.parts; i++) {
           const part = await kv('get', { key: partKey(value.hash, i) });
@@ -105,10 +124,10 @@
     }
     async function upload(records, receive) {
       await Promise.all(records.map(async (record) => {
-        if (!(await save(record))) {
-          const key = recordPrefix + record.id;
-          await receive([await read(key, await kv('get', { key }))]);
-        }
+        if (await save(record)) return;
+        const key = recordPrefix + record.id;
+        const existing = await kv('get', { key });
+        await receive([await read(key, existing)]);
       }));
       return records.map((r) => r.id);
     }
@@ -124,11 +143,19 @@
           ...(keysOnly ? { as: 'keys' } : {}),
           ...(cursor ? { cursor } : {}),
         });
-        if (!Array.isArray(page?.items) || (page.cursor && page.cursor === cursor)) throw Error('Puter returned an invalid progress page.');
-        const missing = page.items.filter((item) => !known.has((keysOnly ? item : item.key).slice(recordPrefix.length)));
+        if (!Array.isArray(page?.items) || (page.cursor && page.cursor === cursor)) {
+          throw Error('Puter returned an invalid progress page.');
+        }
+        const missing = page.items.filter((item) => {
+          const key = keysOnly ? item : item.key;
+          return !known.has(key.slice(recordPrefix.length));
+        });
         for (let i = 0; i < missing.length; i += 6) {
-          const records = await Promise.all(missing.slice(i, i + 6).map(async (item) =>
-            keysOnly ? read(item, await kv('get', { key: item })) : read(item.key, item.value)));
+          const batch = missing.slice(i, i + 6);
+          const records = await Promise.all(batch.map(async (item) => {
+            if (keysOnly) return read(item, await kv('get', { key: item }));
+            return read(item.key, item.value);
+          }));
           await receive(records);
           for (const record of records) known.add(record.id);
         }

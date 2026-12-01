@@ -205,9 +205,11 @@ p {
 .account-entry {
   cursor: pointer;
   font-family: inherit;
+  min-height: 38px;
   text-decoration: none;
 }
-.account-entry:hover, .account-entry:focus-visible {
+.account-entry:hover,
+.account-entry:focus-visible {
   background: #e5eddc;
 }
 main {
