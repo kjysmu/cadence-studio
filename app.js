@@ -189,7 +189,7 @@
       }
       save();
       if (
-        !['run', 'exam-check', 'guide', 'learn', 'search', 'bookmarks', 'cards', 'lab', 'papers'].includes(
+        !['run', 'exam-check', 'guide', 'learn', 'search', 'bookmarks', 'cards', 'lab', 'note-reading', 'papers'].includes(
           route()[0],
         ) &&
         !dialog.open
@@ -2155,7 +2155,30 @@
       '<a class="text-link adjacent-link" href="#progress">My progress and session history</a>'
     );
   }
+  function noteReadingPage(requested) {
+    const clef = Object.hasOwn(T.noteReading.clefs, requested) ? requested : 'treble';
+    const anchors = T.course.lessons.find((lesson) => lesson.id === 'four-clefs').parts[0];
+    const row = anchors.rowClefs.indexOf(clef);
+    const [, pitch, line] = anchors.table[row + 1];
+    const reference = pitch + ' is on the ' + line.toLowerCase() + ' from the bottom.';
+    return linkedHeading(
+      'Find the note',
+      'Read four notes on the stave and pick the requested pitch. C4 means middle C. All pitches in this exercise are naturals.',
+      '<a class="btn outline" href="#guide">' + icon('book', 17) + 'Study course</a>',
+    ) + '<div id="note-reading" data-clef="' + clef + '"></div>' +
+      '<details class="note-reading-reference"><summary>' + T.noteReading.clefs[clef] + ' clef reference note</summary>' +
+      '<div>' + music(anchors.rowScores[row], { mini: true, label: T.noteReading.clefs[clef] + ' clef. ' + reference }) +
+      '<p><strong>' + reference + '</strong> Each step from a line to the next space, or from a space to the next line, moves one letter.</p></div></details>' +
+      '<nav class="note-reading-lessons" aria-label="Related lessons"><span>Review a lesson</span>' +
+      '<a class="text-link" href="#learn/reading-the-stave">Reading the stave</a>' +
+      '<a class="text-link" href="#learn/four-clefs">Treble, bass, alto and tenor clefs</a></nav>';
+  }
   function guidePage(subject) {
+    const previews = [
+      ['reading-the-stave', 'Read the notes'],
+      ['note-values', 'Count notes and rests'],
+      ['triads', 'Build a triad'],
+    ];
     return (
       linkedHeading(
         'Study course',
@@ -2163,12 +2186,22 @@
         '<div class="course-tools">' + flashcardsLink + bookmarksLink + skillProgressLink + '</div>',
       ) +
       courseSearchForm() +
+      '<nav class="course-score-links" aria-label="Explore lessons through notation">' +
+      previews.map(([id, title]) => {
+        const example = T.course.lessons.find((lesson) => lesson.id === id).parts[0];
+        return '<div class="course-score-card"><a href="#learn/' + id + '"><span>' + title +
+          icon('chevron', 16) + '</span></a>' +
+          music(example.abc, { label: example.caption, playable: true }) + '</div>';
+      }).join('') +
+      '</nav>' +
       '<div class="guide-intro"><span class="mock-icon">' +
       icon('book', 24) +
       '</span><div><h2>Read, understand and work through examples</h2><p>' +
       T.course.lessons.length +
-      ' lessons cover the foundations and all seven exam topics. Each lesson includes an explanation, worked examples or reference tables, and a question with an answer you can reveal.</p>' +
-      '<a class="text-link lab-entry" href="#lab">Hear scales, intervals and chords in Music lab</a>' +
+      ' lessons cover the foundations and all seven exam topics. Press Play score to follow the notes and rests as you listen. Enlarge a lesson score to slow it down.</p>' +
+      '<div class="guide-activities"><a class="btn outline small" href="#note-reading/treble">' +
+      icon('pitch', 17) + 'Find the note</a>' +
+      '<a class="text-link" href="#lab">Hear scales, intervals and chords in Music lab</a></div>' +
       '<div id="course-progress">' +
       courseProgress() +
       '</div><div class="source-links"><a href="' +
@@ -2495,6 +2528,52 @@
     cloud.sync();
     paintStudy();
   }
+  function lessonReference(part, section) {
+    if (part.scaleRows) {
+      const target = route()[2];
+      const linkedRow = part.scaleRows.find((row) => target === section + '-row-' + row.rowNumber);
+      return '<div class="scale-reference">' +
+        part.scaleRows.map(({ key, rowNumber, examples }) => {
+          const open = linkedRow ? rowNumber === linkedRow.rowNumber : key.count === 0;
+          return '<details class="scale-key" tabindex="-1" id="' + section + '-row-' + rowNumber + '"' +
+            (open ? ' open' : '') + '><summary><strong>' + esc(key.name) + '</strong><span>' +
+            esc(T.signatureText(key.count)) + '</span>' + icon('chevron', 18) +
+            '</summary><div class="scale-examples">' + examples.map((example) =>
+              music(example.abc, {
+                caption: example.caption,
+                label: key.name + ', ' + example.caption + '. ' + example.spelling,
+                zoom: true,
+                playable: true,
+              }),
+            ).join('') + '</div></details>';
+        }).join('') + '</div>';
+    }
+    const [headers, ...rows] = part.table;
+    return '<div class="lesson-table-wrap' + (part.rowScores ? ' illustrated-reference' : '') +
+      '" tabindex="0" role="region" aria-label="' + esc(part.heading) + ' reference table"><table' +
+      (headers.length > 2 ? ' class="wide-reference"' : '') + '><thead><tr>' +
+      headers.map((name, column) => '<th scope="col">' + esc(name) +
+        (column === part.scoreColumn ? '<small>' + esc(part.scoreLabel) + '</small>' : '') + '</th>').join('') +
+      '</tr></thead><tbody>' + rows.map((row, i) =>
+        '<tr id="' + section + '-row-' + (i + 1) + '" tabindex="-1">' +
+        row.map((value, column) => {
+          const abc = column === part.scoreColumn ? part.rowScores[i] : null;
+          const fieldLabel = part.rowScores && column > 0
+            ? '<span class="reference-field" aria-hidden="true">' + esc(headers[column]) + '</span>' : '';
+          const score = abc ? music(abc, {
+            mini: true,
+            zoom: true,
+            playable: true,
+            label: part.scoreLabel + '. ' + row.join(', '),
+          }) : '';
+          const clef = column === 2 && part.rowClefs?.[i];
+          const drill = clef ? '<a class="text-link clef-practice" href="#note-reading/' + clef +
+            '">Practise ' + clef + ' clef</a>' : '';
+          return (column === 0 ? '<th scope="row">' : '<td>') + fieldLabel + esc(value) +
+            score + drill + (column === 0 ? '</th>' : '</td>');
+        }).join('') + '</tr>',
+      ).join('') + '</tbody></table></div>';
+  }
   function lessonPage(id) {
     const index = T.course.lessons.findIndex((l) => l.id === id);
     if (index < 0)
@@ -2516,35 +2595,13 @@
           '</h2>' +
           bookmarkButton(lesson, 'section-' + (partIndex + 1), reading) +
           '</div>' +
-          (part.abc ? music(part.abc, { wide: part.wide, caption: part.caption, label: part.caption }) : '') +
+          (part.abc ? music(part.abc, {
+            wide: part.wide, caption: part.caption, label: part.caption, zoom: true, playable: true,
+          }) : '') +
           (part.text || []).map((text) => '<p>' + esc(text) + '</p>').join('') +
-          (part.table
-            ? '<div class="lesson-table-wrap" tabindex="0" role="region" aria-label="' +
-              esc(part.heading) +
-              ' reference table"><table' +
-              (part.table[0].length > 2 ? ' class="wide-reference"' : '') +
-              '><thead><tr>' +
-              part.table[0].map((cell) => '<th scope="col">' + esc(cell) + '</th>').join('') +
-              '</tr></thead><tbody>' +
-              part.table
-                .slice(1)
-                .map(
-                  (row, rowIndex) =>
-                    '<tr id="section-' +
-                    (partIndex + 1) +
-                    '-row-' +
-                    (rowIndex + 1) +
-                    '" tabindex="-1">' +
-                    row
-                      .map((cell, i) =>
-                        i === 0 ? '<th scope="row">' + esc(cell) + '</th>' : '<td>' + esc(cell) + '</td>',
-                      )
-                      .join('') +
-                    '</tr>',
-                )
-                .join('') +
-              '</tbody></table></div>'
-            : '') +
+          (part.table ? lessonReference(part, 'section-' + (partIndex + 1)) : '') +
+          (part.practiceClef ? '<a class="btn outline small" href="#note-reading/' + part.practiceClef +
+            '">' + icon('pitch', 16) + 'Find the note on the stave</a>' : '') +
           (part.steps
             ? '<ol class="lesson-steps">' +
               part.steps.map((step) => '<li>' + esc(step) + '</li>').join('') +
@@ -2646,12 +2703,105 @@
         ? 'Unanswered'
         : String(v);
   let scoreJobs = [];
+  let activeScore = null;
+  const scorePlayer = T.labAudio.create({
+    onTime: highlightScore,
+    onState(playing, reason) {
+      if (reason === 'ended') clearScore();
+    },
+  });
+
+  function scorePlayButton(id, label, compact = false) {
+    return action(
+      icon('play', 14) + (compact ? 'Play' : 'Play score'),
+      'play-score', 'score-play',
+      'data-score="' + id + '" data-compact="' + compact + '" aria-label="Play score. ' + esc(label) + '"',
+    );
+  }
+
+  function paintScoreButtons(job, playing) {
+    for (const button of document.querySelectorAll('[data-act="play-score"][data-score="' + job.id + '"]')) {
+      button.dataset.playing = String(playing);
+      button.innerHTML = icon(playing ? 'stop' : 'play', 14) +
+        (playing ? 'Stop' : button.dataset.compact === 'true' ? 'Play' : 'Play score');
+      button.setAttribute('aria-label', (playing ? 'Stop score. ' : 'Play score. ') + job.label);
+    }
+  }
+
+  function followEnlargedScore() {
+    const scroller = dialog.querySelector('.zoom-scroll');
+    if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
+    const mark = scroller.querySelector('.score-current .abcjs-notehead, .score-current.abcjs-rest') ||
+      scroller.querySelector('.score-current');
+    if (!mark) return;
+    const note = mark.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+    if (note.left < view.left + 8 || note.right > view.right - 8)
+      scroller.scrollLeft += note.left - view.left - scroller.clientWidth * 0.2;
+  }
+
+  function highlightScore(elapsed) {
+    if (!activeScore) return;
+    const { job, sequence, lit } = activeScore;
+    const next = new Set(sequence.cues.filter((cue) => cue.at <= elapsed && elapsed < cue.end)
+      .map((cue) => cue.startChar));
+    if (next.size === lit.size && [...next].every((source) => lit.has(source))) return;
+    const mounts = [job.mount];
+    if (dialog.open && dialog.dataset.score === job.id) mounts.push(dialog.querySelector('.zoom-score'));
+    for (const mount of mounts) {
+      for (const group of mount.querySelectorAll('[data-score-char]')) {
+        group.classList.toggle('score-current', next.has(Number(group.dataset.scoreChar)));
+      }
+    }
+    activeScore.lit = next;
+    if (mounts.length > 1) followEnlargedScore();
+  }
+
+  function clearScore() {
+    if (!activeScore) return;
+    paintScoreButtons(activeScore.job, false);
+    document.querySelectorAll('.score-current').forEach((group) => group.classList.remove('score-current'));
+    activeScore = null;
+  }
+
+  function stopScore() {
+    if (!activeScore) return;
+    scorePlayer.stop();
+    clearScore();
+  }
+
+  async function toggleScore(button) {
+    const job = scoreJobs.find((item) => item.id === button.dataset.score && item.playable);
+    if (!job) return;
+    const stopping = activeScore?.job === job;
+    stopScore();
+    if (stopping) return;
+    const controls = button.parentElement;
+    controls.querySelector('.score-audio-error')?.remove();
+    const playback = { job, lit: new Set() };
+    activeScore = playback;
+    try {
+      const speed = button.closest('dialog') ? Number(dialog.querySelector('.score-speed select').value) : 1;
+      playback.sequence = T.scorePlayback.sequence(job.tune, speed);
+      paintScoreButtons(job, true);
+      await scorePlayer.play(playback.sequence.events, playback.sequence.duration);
+    } catch (error) {
+      if (activeScore !== playback) return;
+      stopScore();
+      const message = document.createElement('span');
+      message.className = 'score-audio-error';
+      message.setAttribute('role', 'status');
+      message.textContent = error.message === 'Audio playback is unavailable in this browser.'
+        ? error.message : 'Audio could not start. Try playing the score again.';
+      controls.append(message);
+    }
+  }
+
   function music(
     abc,
-    { wide = false, mini = false, caption = '', label = 'Music notation', entry = false, zoom = false } = {},
+    { wide = false, mini = false, caption = '', label = 'Music notation', entry = false, zoom = false, playable = false } = {},
   ) {
     const id = 'music-' + scoreJobs.length;
-    scoreJobs.push({ id, abc, wide, mini, entry, label });
+    scoreJobs.push({ id, abc, wide, mini, entry, label, playable });
     return (
       '<figure class="score-frame ' +
       (wide ? 'wide ' : '') +
@@ -2661,21 +2811,28 @@
       (caption
         ? '<figcaption>' +
           esc(caption) +
-          (wide || zoom ? action('Enlarge score', 'enlarge', 'text-button') : '') +
+          (!playable && (wide || zoom) ? action('Enlarge score', 'enlarge', 'text-button') : '') +
           '</figcaption>'
         : '') +
       '<div id="' +
       id +
       '" class="score-mount" role="img" aria-label="' +
       esc(label) +
-      '"></div></figure>'
+      '"></div>' +
+      (playable
+        ? '<div class="score-toolbar">' + scorePlayButton(id, label, mini) +
+          (zoom ? action(mini ? 'Enlarge' : 'Enlarge score', 'enlarge', mini ? 'reference-zoom' : 'text-button',
+            'aria-label="Enlarge score. ' + esc(label) + '"') : '') + '</div>'
+        : '') +
+      '</figure>'
     );
   }
   function engrave() {
     for (const job of scoreJobs) {
       const el = document.getElementById(job.id);
       if (!el) continue;
-      const width = job.wide ? 522 : job.mini ? 175 : 300;
+      const reference = el.closest('.illustrated-reference');
+      const width = reference ? 132 : job.wide ? 522 : job.mini ? 175 : 300;
       const tuned = window.ABCJS.renderAbc(el, job.abc, {
         staffwidth: width,
         responsive: 'resize',
@@ -2688,15 +2845,45 @@
         oneSvgPerLine: false,
         selectionColor: 'currentColor',
         foregroundColor: '#222d28',
-        format: { titlefont: 'serif 14', vocalfont: 'serif 13', annotationfont: 'serif 12' },
+        format: {
+          titlefont: 'serif 14',
+          vocalfont: 'serif 13',
+          annotationfont: 'serif 12',
+          ...(reference ? { stretchlast: 1 } : {}),
+        },
       });
       const svg = el.querySelector('svg');
       if (svg) {
         svg.setAttribute('aria-hidden', 'true');
         svg.setAttribute('focusable', 'false');
+        if (reference) drawMissingBreveRest(svg);
+        if (job.playable && tuned[0]) {
+          job.mount = el;
+          job.tune = tuned[0];
+          for (const { absEl, svgEl } of job.tune.getSelectableArray()) {
+            const element = absEl.abcelem;
+            if (element?.el_type === 'note') svgEl.dataset.scoreChar = element.startChar;
+          }
+        }
       }
       if (!tuned.length) el.textContent = 'The score could not be displayed.';
     }
+  }
+  // ABCJS 6.7.3 parses a breve rest but has no glyph for it. A breve rest fills one staff space.
+  function drawMissingBreveRest(svg) {
+    const missing = svg.querySelector('.abcjs-rest.abcjs-d2 .abcjs-debug-msg');
+    if (!missing) return;
+    const lines = svg.querySelectorAll('.abcjs-staff > path');
+    const fourthLine = lines[1].getBBox();
+    const thirdLine = lines[2].getBBox();
+    const top = fourthLine.y + fourthLine.height / 2;
+    const space = thirdLine.y + thirdLine.height / 2 - top;
+    const rest = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rest.setAttribute('x', missing.getAttribute('x'));
+    rest.setAttribute('y', top);
+    rest.setAttribute('width', space * 0.6);
+    rest.setAttribute('height', space);
+    missing.replaceWith(rest);
   }
   function parseEntry(val) {
     const m = String(val || '').match(/^([A-G])(𝄫|♭|♯|𝄪)?([0-8])$/u);
@@ -3485,10 +3672,13 @@
   }
   function render() {
     if (expire()) return;
+    stopScore();
+    if (dialog.open && dialog.dataset.score) dialog.close();
     const r = route(),
       name = r[0],
       mode = r[1],
       s = lookupAttempt(r[1]);
+    if (name !== 'note-reading' && lastRoute.startsWith('#note-reading')) T.noteReadingView.unmount();
     scoreJobs = [];
     let html, active;
     if (name === 'mock') {
@@ -3514,6 +3704,9 @@
       active = 'progress';
     } else if (name === 'lab') {
       html = labPage(r[1], r[2]);
+      active = 'guide';
+    } else if (name === 'note-reading') {
+      html = noteReadingPage(mode);
       active = 'guide';
     } else if (name === 'flashcards') {
       html = flashcardsPage(r[1], r[2]);
@@ -3582,6 +3775,10 @@
     });
     document.title = (main.querySelector('h1')?.textContent || 'Practice room') + ' · Cadence';
     engrave();
+    if (name === 'note-reading') {
+      const exercise = document.getElementById('note-reading');
+      T.noteReadingView.mount(exercise, exercise.dataset.clef);
+    }
     mountAnswerStaff();
     if (name === 'lab') frameLabKeys(false);
     const entering = location.hash !== lastRoute;
@@ -3821,6 +4018,17 @@
     if (e.target.id === 'numeric-answer') updateAnswer(e.target);
   });
   document.addEventListener('change', (e) => {
+    if (e.target.matches('.score-note-names input')) {
+      dialog.querySelector('.zoom-score').classList.toggle('hide-note-names', !e.target.checked);
+      return;
+    }
+    if (e.target.matches('.score-speed select')) {
+      if (activeScore && dialog.dataset.score === activeScore.job.id) {
+        stopScore();
+        toggleScore(dialog.querySelector('[data-act="play-score"]'));
+      }
+      return;
+    }
     if (e.target.closest('#lab-controls')) {
       updateLab(e.target.id);
       return;
@@ -3913,6 +4121,10 @@
     if (!button || button.disabled) return;
     const a = button.dataset.act,
       target = button.dataset.target;
+    if (a === 'play-score') {
+      toggleScore(button);
+      return;
+    }
     if (a === 'puter-login' && profile.puter && !authBusy) {
       authBusy = true;
       document.querySelectorAll('[data-act="puter-login"]').forEach((el) => { el.disabled = true; });
@@ -4050,17 +4262,35 @@
     }
     if (a === 'enlarge') {
       const figure = button.closest('figure'),
-        copy = figure.querySelector('.score-mount svg').cloneNode(true);
+        mount = figure.querySelector('.score-mount'),
+        job = scoreJobs.find((item) => item.mount === mount),
+        copy = mount.querySelector('svg').cloneNode(true);
+      if (activeScore && activeScore.job !== job) stopScore();
       copy.removeAttribute('aria-hidden');
       copy.setAttribute('role', 'img');
       copy.setAttribute('aria-label', figure.querySelector('.score-mount').getAttribute('aria-label'));
       dialog.classList.add('score-dialog');
+      if (job) dialog.dataset.score = job.id;
+      const lyrics = [...copy.querySelectorAll('.abcjs-lyric')].map((node) => node.textContent.trim()).filter(Boolean);
+      // Some scores use the same lyric field for scale degrees or Roman numerals.
+      const labelledPitches = lyrics.length && lyrics.every((word) =>
+        /^[A-G][♭♮♯𝄫𝄪]?[0-8]?(?:[–-][A-G][♭♮♯𝄫𝄪]?[0-8]?)*$/u.test(word));
       dialog.innerHTML =
-        '<h2 id="dialog-title">Score detail</h2><div class="zoom-scroll" tabindex="0" aria-label="Scrollable score"><div class="zoom-score"></div></div><div class="actions end">' +
+        '<h2 id="dialog-title">Score detail</h2><div class="zoom-scroll" tabindex="0" aria-label="Scrollable score"><div class="zoom-score"></div></div>' +
+        (job ? '<div class="score-toolbar">' + scorePlayButton(job.id, job.label) +
+          '<label class="score-speed">Playback speed <select><option value="1">Normal</option>' +
+          '<option value="0.75">75%</option><option value="0.5">50%</option></select></label>' +
+          (labelledPitches ? '<label class="score-note-names"><input type="checkbox" checked> Show note names</label>' : '') +
+          '</div>' : '') +
+        '<div class="actions end">' +
         action('Close', 'cancel', 'btn outline', 'autofocus') +
         '</div>';
       dialog.querySelector('.zoom-score').append(copy);
       dialog.showModal();
+      if (job && activeScore?.job === job) {
+        paintScoreButtons(job, true);
+        followEnlargedScore();
+      }
       return;
     }
     if (a === 'confirm') {
@@ -4193,9 +4423,17 @@
     main.focus();
   });
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    if (activeScore && dialog.dataset.score === activeScore.job.id) stopScore();
+    delete dialog.dataset.score;
     confirmAction = null;
     dialog.classList.remove('score-dialog');
   });
+  document.addEventListener('toggle', (event) => {
+    const details = event.target;
+    if (activeScore && details.matches('.scale-key') && !details.open && details.contains(activeScore.job.mount))
+      stopScore();
+  }, true);
   dialog.addEventListener('click', (e) => {
     if (
       e.target === dialog &&
@@ -4257,7 +4495,7 @@
         refreshHistory();
       }
       if (route()[0] === 'papers') paintPapers();
-      else if (route()[0] !== 'lab') render();
+      else if (!['lab', 'note-reading'].includes(route()[0])) render();
     }
   });
   function tick() {
@@ -4289,12 +4527,15 @@
     if (e.persisted) reconnect();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) labPlayer.stop();
+    if (document.hidden) {
+      labPlayer.stop();
+      stopScore();
+    }
     if (!document.hidden) {
       reload();
       tick();
       if (route()[0] === 'papers') paintPapers();
-      else render();
+      else if (route()[0] !== 'note-reading') render();
       reconnect();
     }
   });
@@ -4318,6 +4559,8 @@
   });
   window.addEventListener('pagehide', () => {
     labPlayer.close()?.catch(() => {});
+    clearScore();
+    scorePlayer.close()?.catch(() => {});
   });
   setInterval(tick, 1000);
   if (profile.puter) {

@@ -9,6 +9,35 @@
     },
     ...T.topics.map((topic) => ({ id: topic.id, title: topic.name, intro: topic.summary })),
   ];
+  const majorKeys = T.keys.filter((key) => !key.minor);
+  const minorKeys = T.keys.filter((key) => key.minor);
+  const clefAnchors = [['treble', 'G4'], ['bass', 'F3'], ['alto', 'C4'], ['tenor', 'C4']];
+  const shortScores = (bars) => bars.map((bar) => T.score(bar + ' |]'));
+
+  function scaleExample(key, form, descending = false) {
+    const notes = Array.from({ length: 8 }, (_, index) =>
+      T.scale(key, descending ? 7 - index : index, descending && form === 'melodic' ? 'natural' : form),
+    );
+    const names = notes.map((note) => T.label(note));
+    const title = key.minor ? form[0].toUpperCase() + form.slice(1) + ' minor' : 'Major scale';
+    return {
+      caption: title + (descending ? ' descending' : ' ascending'),
+      spelling: names.join(' · '),
+      abc: T.score(notes.map(T.writer(key)).join(' ') + ' |]\nw: ' + names.join(' '), { key }),
+    };
+  }
+  function scaleReference(keys, forms, headings) {
+    const table = [headings];
+    const scaleRows = keys.map((key, index) => {
+      const examples = forms.map((form) => scaleExample(key, form));
+      table.push([key.name, ...examples.map((example) => example.spelling)]);
+      if (key.minor) examples.push(scaleExample(key, 'melodic', true));
+      return { key, rowNumber: index + 1, examples };
+    });
+    // Keep the original table order for search links and saved flashcard IDs.
+    scaleRows.sort((a, b) => Math.abs(a.key.count) - Math.abs(b.key.count) || b.key.count - a.key.count);
+    return { scaleRows, table };
+  }
   const lessons = [
     {
       id: 'reading-the-stave',
@@ -18,16 +47,19 @@
       parts: [
         {
           heading: 'Lines, spaces and letter names',
+          practiceClef: 'treble',
           text: [
             'The stave has five lines. Count them from the bottom. Notes move through the letters A, B, C, D, E, F and G, then return to A. Moving from a line to the next space, or a space to the next line, moves to the next letter.',
             'The clef gives the starting point. Treble clef places G above middle C on the second line. Bass clef places F below middle C on the fourth line. A ledger line is a short extra line used above or below the stave.',
             'Middle C is C4 in scientific pitch notation. It sits on the first ledger line below the treble stave and the first ledger line above the bass stave. The next C above it is C5. B4 is immediately below C5.',
           ],
-          abc: T.score('"C4"C "D4"D "E4"E "F4"F "G4"G "A4"A "B4"B "C5"c |]'),
-          caption: 'The same sequence of letters moves upwards through lines and spaces.',
+          abc: T.score('C D E F G A B c |]\nw: C4 D4 E4 F4 G4 A4 B4 C5'),
+          caption: 'Start on the ledger line at middle C. Each new note moves up one line or space.',
         },
         {
           heading: 'Read from an anchor',
+          abc: 'X:1\n%%score { R L }\nM:none\nL:1/4\nV:R clef=treble\nV:L clef=bass\nK:C\n[V:R] C4 |]\n[V:L] C4 |]',
+          caption: 'Both noteheads are middle C. Its ledger line is just below the treble stave and just above the bass stave.',
           steps: [
             'Identify the clef before naming a note.',
             'Locate a known pitch, such as middle C or the clef’s reference note.',
@@ -53,8 +85,13 @@
       parts: [
         {
           heading: 'The value ladder',
+          abc: T.score('G2 z2 | G G z G |]', { meter: '4/4' }),
+          caption: 'The first bar pairs a minim with a minim rest. In the second bar, beat three is a crotchet rest.',
+          scoreColumn: 0,
+          scoreLabel: 'Note and matching rest',
+          rowScores: shortScores(['8', '4', '2', '', '/2', '/4', '/8'].map((length) => 'G' + length + ' z' + length)),
           text: [
-            'Each step down this table halves the length. A rest has the same duration as the note with the corresponding name. A whole-bar rest is normally shown with a semibreve rest, even when the bar is shorter or longer than four crotchets. A multiple-bar rest has a number showing how many complete bars are silent.',
+            'Read each pair from left to right. The note and its matching rest last the same length of time. Each step down the table halves that length. A whole-bar rest is normally shown with a semibreve rest, even when the bar is shorter or longer than four crotchets. A multiple-bar rest has a number showing how many complete bars are silent.',
           ],
           table: [
             ['British name', 'American name', 'Crotchet units'],
@@ -76,7 +113,7 @@
           ],
           abc: T.score('C2 C C | C3 C | C-C2 z |]', { meter: '4/4' }),
           caption:
-            'A minim and two crotchets, a dotted minim and crotchet, then tied crotchets lasting three beats and a rest.',
+            'A minim and two crotchets fill bar one. A dotted minim and a crotchet fill bar two. In bar three a crotchet ties to a minim, then comes a rest.',
         },
         {
           heading: 'A reliable way to count',
@@ -103,6 +140,11 @@
       parts: [
         {
           heading: 'The smallest step',
+          abc: T.score('"_Flat"_G "_Natural"=G "_Sharp"^G | "_Double flat"__G "_Double sharp"^^G |]'),
+          caption: 'All five notes sit on the G line. The sign in front of the notehead changes its pitch.',
+          scoreColumn: 0,
+          scoreLabel: 'Written pitches',
+          rowScores: shortScores(['C', '^C _D', 'D', '^D _E', 'E _F', 'F ^E', '^F _G', 'G', '^G _A', 'A', '^A _B', 'B _c', 'c ^B']),
           text: [
             'A semitone is the distance between adjacent piano keys, including black keys. A tone is two semitones. Between the natural notes E and F, and B and C, there is already a semitone. Every other adjacent pair of natural letter names is a tone apart.',
             'A sharp raises a written natural note by one semitone. A flat lowers it by one semitone. A natural restores the natural form of that letter. A double sharp raises it by two semitones and a double flat lowers it by two.',
@@ -127,6 +169,8 @@
         },
         {
           heading: 'The same sound can have different names',
+          abc: T.score('C _D | C ^C |]\nw: C D♭ C C♯'),
+          caption: 'Both pairs rise a semitone. D flat takes the next letter position, while C sharp stays on the C ledger line.',
           text: [
             'Notes such as F♯ and G♭ are enharmonic equivalents on an equally tempered keyboard. Their names still matter. C to D♭ uses two letters and is a minor second. C to C♯ uses one letter and is a chromatic semitone.',
             'When cancelling a double sharp, a single sharp sign gives the singly sharpened note. A natural sign gives the unaltered note. Calculate the resulting pitch rather than counting the printed symbols as additions.',
@@ -156,6 +200,8 @@
         },
         {
           heading: 'Major and minor',
+          abc: T.score('C D E | C D _E |]\nw: C D E C D E♭'),
+          caption: 'Compare the third note of each group. Lowering E to E flat changes the major third to a minor third.',
           text: [
             'Major and minor scales have different patterns. The third degree is particularly helpful for hearing and identifying the difference. C major contains E natural, while C minor contains E♭.',
             'Relative keys share a signature. C major and A minor both have no sharps or flats in the signature. Tonic keys share the starting note instead. C major and C minor have the same tonic but different signatures.',
@@ -178,6 +224,8 @@
       parts: [
         {
           heading: 'Simple beats divide into two',
+          abc: T.score('CD EF | GA Bc |]', { meter: '2/4', unit: '1/8' }),
+          caption: 'Each pair of beamed quavers fills one crotchet beat. There are two pairs in each bar of 2/4.',
           text: [
             'In simple time, the top number counts beats and the bottom number identifies the beat value. A bottom number of 2 means a minim, 4 a crotchet and 8 a quaver. Simple duple, triple and quadruple time have two, three and four beats respectively.',
           ],
@@ -337,6 +385,8 @@
       parts: [
         {
           heading: 'Simple and compound equivalents',
+          abc: T.score('(3CDE G2 | [M:6/8] CDE G3 |]', { meter: '2/4', unit: '1/8' }),
+          caption: 'The triplet in 2/4 becomes three ordinary quavers in 6/8. Both phrases have two main beats.',
           text: [
             'To rewrite a rhythm from simple duple to compound duple while preserving its beat pattern, change each crotchet beat into a dotted-crotchet beat. A triplet of quavers in 2/4 becomes three ordinary quavers in 6/8.',
             'An ordinary pair of quavers dividing a simple beat into two needs a duplet to divide a compound beat equally into two. Merely changing the signature from 2/4 to 6/8 leaves the note values incomplete.',
@@ -345,6 +395,8 @@
         },
         {
           heading: 'Incomplete opening bars',
+          abc: T.score('G | c2 B2 A2 | G2 E2 D |]', { meter: '3/4', unit: '1/8' }),
+          caption: 'The opening G lasts one quaver. The last bar has five quavers, completing the six with the upbeat.',
           text: [
             'An upbeat, or anacrusis, starts before the first complete bar. Count its actual duration. A one-quaver upbeat to 3/4 is not a full three-crotchet bar.',
             'The final bar often complements the upbeat. A quaver upbeat and a final bar of two crotchets plus a quaver together equal one complete 3/4 bar. Follow the actual notation rather than assuming every last bar has that shape.',
@@ -367,6 +419,12 @@
       parts: [
         {
           heading: 'Four anchors',
+          scoreColumn: 1,
+          scoreLabel: 'Clef and anchor note',
+          rowClefs: clefAnchors.map(([clef]) => clef),
+          rowScores: clefAnchors.map(
+            ([clef, anchor]) => T.stave([T.parse(anchor)], { clef }),
+          ),
           table: [
             ['Clef', 'Reference pitch', 'Position'],
             ['Treble or G clef', 'G4', 'Second line'],
@@ -382,8 +440,8 @@
         },
         {
           heading: 'The same pitch in different clefs',
-          abc: T.score('"C4"C4 |]', { clef: 'alto' }),
-          caption: 'Middle C lies on the middle line in alto clef.',
+          abc: T.score('C2 | [K:C clef=bass] C2 | [K:C clef=alto] C2 | [K:C clef=tenor] C2 |]\nw: Treble Bass Alto Tenor'),
+          caption: 'All four notes are middle C. In treble and bass clefs, look for a ledger line. In alto and tenor clefs, look for the line through the centre of the clef.',
           text: [
             'The viola normally reads alto clef. Cello, bassoon and trombone may use tenor clef for higher passages. Identifying the clef before reading avoids an entire melody being displaced.',
           ],
@@ -511,10 +569,12 @@
       chapter: 'pitch',
       title: 'Written pitch and concert pitch',
       skills: ['Transposing instruments', 'Transposing a phrase'],
-      intro: 'A transposing instrument sounds a different pitch from the one it reads.',
+      intro: 'A transposing instrument sounds a different pitch from the one it reads. Playback follows the printed notes so you can hear the interval between the written and concert versions.',
       parts: [
         {
           heading: 'Use written C as your reference',
+          abc: T.score('C2 | _B,2 |]\nw: Written~C Sounding~B♭'),
+          caption: 'A B-flat clarinet’s written middle C sounds a major second lower, as B flat below middle C.',
           table: [
             ['Instrument', 'A written C sounds', 'Written to sounding'],
             ['B♭ clarinet or B♭ trumpet', 'B♭ below', 'Down a major second'],
@@ -556,6 +616,9 @@
       parts: [
         {
           heading: 'The two orders',
+          scoreColumn: 0,
+          scoreLabel: 'Signature and major tonic',
+          rowScores: majorKeys.map((key) => T.stave([key.tonic], { key })),
           text: [
             'Sharps enter in the order F, C, G, D, A, E. Flats enter in the order B, E, A, D, G, C. Read the letters in that order even when the clef moves the signs to other lines or spaces.',
             'For a sharp major key, the last sharp is its leading note. Raise that pitch a semitone to find the tonic. For a flat major key with at least two flats, the penultimate flat names the tonic. F major, with B♭, is the single-flat exception.',
@@ -563,17 +626,17 @@
           ],
           table: [
             ['Signature', 'Major key', 'Relative minor'],
-            ...T.keys
-              .filter((k) => !k.minor)
-              .map((k) => [
-                T.signatureText(k.count),
-                k.name,
-                T.keys.find((m) => m.minor && m.count === k.count).name,
-              ]),
+            ...majorKeys.map((k) => [
+              T.signatureText(k.count),
+              k.name,
+              minorKeys.find((m) => m.count === k.count).name,
+            ]),
           ],
         },
         {
           heading: 'Reading a written signature',
+          abc: T.score('G4 |]', { key: T.keyByName['G♭ major'] }),
+          caption: 'Six flats follow the treble clef in G-flat major. The final flat is on C. The notehead marks the tonic, G flat.',
           steps: [
             'Identify the clef.',
             'Name each signature sign from its line or space.',
@@ -599,6 +662,8 @@
       parts: [
         {
           heading: 'A scale-building method',
+          abc: scaleExample(T.keyByName['G♭ major'], 'major').abc,
+          caption: 'Follow the six flats in the signature as you read. The fourth note of G-flat major is C flat.',
           steps: [
             'Write the tonic and continue through eight letter names, ending on its octave.',
             'Apply the key signature to all matching letters.',
@@ -611,12 +676,7 @@
         },
         {
           heading: 'Major scale reference',
-          table: [
-            ['Key', 'Ascending notes'],
-            ...T.keys
-              .filter((k) => !k.minor)
-              .map((k) => [k.name, Array.from({ length: 8 }, (_, i) => T.label(T.scale(k, i))).join(' · ')]),
-          ],
+          ...scaleReference(majorKeys, ['major'], ['Key', 'Ascending notes']),
         },
         {
           heading: 'Filling a missing note',
@@ -652,19 +712,11 @@
         {
           heading: 'Minor scale reference',
           text: [
-            'The melodic column gives the ascending form. Use the natural minor notes in reverse order for classical melodic minor descending.',
+            'Compare the sixth and seventh degrees in each form. Follow the descending melodic example to see both degrees return to their natural minor pitches.',
           ],
-          table: [
-            ['Key', 'Natural minor', 'Harmonic minor', 'Melodic ascending'],
-            ...T.keys
-              .filter((k) => k.minor)
-              .map((k) => [
-                k.name,
-                ...['natural', 'harmonic', 'melodic'].map((form) =>
-                  Array.from({ length: 8 }, (_, i) => T.label(T.scale(k, i, form))).join(' · '),
-                ),
-              ]),
-          ],
+          ...scaleReference(minorKeys, ['natural', 'harmonic', 'melodic'], [
+            'Key', 'Natural minor', 'Harmonic minor', 'Melodic ascending',
+          ]),
         },
       ],
       check: {
@@ -688,6 +740,8 @@
       parts: [
         {
           heading: 'The seven degree names',
+          abc: T.score('F G A B c d e f |]\nw: 1 2 3 4 5 6 7 1', { key: T.keyByName['F major'] }),
+          caption: 'Count from F as degree 1. The fourth note is B flat and the fifth, C, is the dominant.',
           table: [
             ['Degree', 'Technical name'],
             ['1', 'Tonic'],
@@ -726,6 +780,9 @@
       parts: [
         {
           heading: 'Diatonic and chromatic movement',
+          abc: T.score('C ^C D ^D E F ^F G ^G A ^A B c |]\nw: C C♯ D D♯ E F F♯ G G♯ A A♯ B C'),
+          wide: true,
+          caption: 'Each step rises by one semitone. Sharpened notes share their letter’s line or space.',
           text: [
             'Diatonic writing follows a seven-note key pattern. Chromatic movement includes the pitches between its notes. A chromatic octave has twelve semitone steps and thirteen written notes when both ends are included.',
             'A straightforward ascending chromatic spelling often uses sharps for intervening notes, and a descending one often uses flats. E–F and B–C are already semitones. There are several legitimate spellings, so follow any stated notation rule and retain a recognisable tonic at each end.',
@@ -734,6 +791,9 @@
         },
         {
           heading: 'Spotting the missing chromatic note',
+          abc: T.score('c B _B A _A G _G F E _E D _D C |]\nw: C B B♭ A A♭ G G♭ F E E♭ D D♭ C'),
+          wide: true,
+          caption: 'Read this chromatic octave downwards. A flat lowers the pitch on the same line or space.',
           steps: [
             'Identify the direction.',
             'Check that each neighbouring pair is exactly one semitone apart.',
@@ -794,6 +854,8 @@
       parts: [
         {
           heading: 'Reference sizes',
+          abc: T.score('C ^F | C _G |]\nw: C F♯ C G♭'),
+          caption: 'Both pairs span six semitones. The upper note sits on F for the augmented fourth and on G for the diminished fifth.',
           table: [
             ['Simple interval', 'Perfect or major size', 'Minor size'],
             ['Unison', '0 semitones', '—'],
@@ -813,6 +875,8 @@
         },
         {
           heading: 'A worked example',
+          abc: T.score('_D B [_DB]2 |]\nw: D♭ B *'),
+          caption: 'Read D flat up to B as a sixth. The last chord shows the same two notes sounding together.',
           steps: [
             'D♭4 to B4 uses six letters, D–E–F–G–A–B, so it is a sixth.',
             'D♭ to B spans ten semitones.',
@@ -840,6 +904,8 @@
       parts: [
         {
           heading: 'Add seven for an octave',
+          abc: T.score('C E | C e |]\nw: C4 E4 C4 E5'),
+          caption: 'Move the upper E up one octave. The third in the first pair becomes a tenth in the second.',
           text: [
             'An octave plus a second is a ninth. An octave plus a third is a tenth. The shared note at the boundary is counted once, so add seven rather than eight.',
             'C4 to E5 is a tenth with sixteen semitones. Subtract twelve to obtain the four semitones of a major third. Its full name is a major tenth.',
@@ -858,6 +924,8 @@
         },
         {
           heading: 'Read both staves',
+          abc: 'X:1\n%%score { R L }\nM:none\nL:1/4\nV:R clef=treble\nV:L clef=bass\nK:C\n[V:R] E4 |]\n[V:L] C,4 |]',
+          caption: 'Bass C3 and treble E4 sound together. Read vertically from the lower stave to see the tenth.',
           text: [
             'A bass clef note and a treble clef note can be far apart even when they sit close together on the page. Name the exact octaves first. A bass C3 and treble E4 form a tenth.',
             'When the question asks for a simple equivalent, give the reduced number. When it asks for the compound interval, keep the full number.',
@@ -878,6 +946,8 @@
       parts: [
         {
           heading: 'Build in two stages',
+          abc: T.score('^F d [^Fd]2 |]\nw: F♯4 D5 *'),
+          caption: 'Count six letter names up from F to D. F sharp to D natural makes a minor sixth.',
           steps: [
             'For a minor sixth above F♯, count F–G–A–B–C–D. The destination letter is D.',
             'A minor sixth spans eight semitones. F♯ to D natural has exactly that distance.',
@@ -890,6 +960,8 @@
         },
         {
           heading: 'Interval inversion as a check',
+          abc: T.score('"^Third"[CE]2 "^Sixth"[Ec]2 |]'),
+          caption: 'Raise the lower C an octave. The major third C–E becomes the minor sixth E–C.',
           text: [
             'Move the lower note up an octave to invert a simple interval. The numbers add to nine. A second inverts to a seventh, a third to a sixth and a fourth to a fifth.',
             'Major inverts to minor, minor to major, perfect to perfect, augmented to diminished and diminished to augmented. C–E is a major third. E–C above is a minor sixth.',
@@ -911,6 +983,11 @@
       parts: [
         {
           heading: 'Stack alternate letters',
+          abc: T.score('C E G2 | [CEG]4 |]\nw: C E G C–E–G', { meter: '4/4' }),
+          caption: 'Read C, E and G one at a time, then read the same three notes stacked as a C major triad.',
+          scoreColumn: 3,
+          scoreLabel: 'Triad on the stave',
+          rowScores: shortScores(['[CEG]4', '[C_EG]4', '[C_E_G]4', '[CE^G]4']),
           text: [
             'Build a triad on C by taking C, E and G. A major triad has a major third and perfect fifth above its root. A minor triad lowers the third by a semitone.',
             'A diminished triad has a minor third and diminished fifth. B–D–F is diminished. An augmented triad has a major third and augmented fifth, such as C–E–G♯.',
@@ -946,6 +1023,16 @@
       parts: [
         {
           heading: 'The four Grade 5 roots',
+          abc: T.score('[CEG]2 [DFA]2 | [FAc]2 [GBd]2 |]\nw: I ii IV V', { meter: '4/4' }),
+          caption: 'In C major, read the bottom note of each stack. C, D, F and G are the roots of I, ii, IV and V.',
+          scoreColumn: 0,
+          scoreLabel: 'C major, then A minor',
+          rowScores: [
+            T.score('[CEG]2 [Ace]2 |]\nw: I i'),
+            T.score('[DFA]2 [Bdf]2 |]\nw: ii ii°'),
+            T.score('[FAc]2 [DFA]2 |]\nw: IV iv'),
+            T.score('[GBd]2 [E^GB]2 |]\nw: V V'),
+          ],
           text: [
             'Build chords on degrees 1, 2, 4 and 5. In C major they are C–E–G, D–F–A, F–A–C and G–B–D. Their root labels are I, ii, IV and V. Uppercase shows major and lowercase minor in quality-sensitive Roman notation.',
             'In harmonic minor, use the raised seventh when building these chords. A harmonic minor gives A–C–E, B–D–F, D–F–A and E–G♯–B. These are i, ii°, iv and V. The small circle shows a diminished triad.',
@@ -961,6 +1048,8 @@
         },
         {
           heading: 'Identify before labelling',
+          abc: T.score('[Ace]2 [Bdf]2 | [DFA]2 [E^GB]2 |]\nw: i ii° iv V', { meter: '4/4' }),
+          caption: 'The same four degrees in A harmonic minor. Look for the raised G sharp in the dominant chord.',
           steps: [
             'Establish the key.',
             'Rearrange the chord notes into a triad.',
@@ -984,6 +1073,9 @@
       parts: [
         {
           heading: 'Find the bass',
+          scoreColumn: 1,
+          scoreLabel: 'C major triad',
+          rowScores: shortScores(['[CEG]4', '[EGc]4', '[Gce]4']),
           table: [
             ['Position', 'Chord member in bass', 'Letter label', 'Figured-bass form'],
             ['Root position', 'Root', 'a', '5/3'],
@@ -995,11 +1087,13 @@
             'The top note does not determine inversion. A chord can have the root at the top and still have the third as its bass. Wide spacing and octave doublings also leave the inversion unchanged.',
             'When two staves are used, inspect the lowest note in the bass part at the exact moment of the chord. A note held over from the preceding beat remains part of the sound.',
           ],
-          abc: T.score('[C,EGc]4 [E,Gce]4 [G,ceg]4 |]'),
-          caption: 'A C major triad with the root, third and fifth in the bass in turn.',
+          abc: 'X:1\n%%score { R L }\nM:none\nL:1/4\nV:R clef=treble\nV:L clef=bass\nK:C\n[V:R] [EGc]4 | [Gce]4 | [ceg]4 |]\n[V:L] C,4 | E,4 | G,4 |]\nw: Ia Ib Ic',
+          caption: 'Read the lower stave from left to right. C, E and G in the bass give the root position, first inversion and second inversion of the same triad.',
         },
         {
           heading: 'The cadential 6/4',
+          abc: T.score('[G,CE]2 [G,B,D]2 | [CEG]4 |]\nw: Ic Va Ia', { meter: '4/4' }),
+          caption: 'G stays in the bass for the first two chords while C and E fall to B and D. The bass then moves to C.',
           text: [
             'A tonic second-inversion chord followed by root-position dominant is Ic–Va. Both can have degree 5 in the bass. In C major, G–C–E moves to G–B–D.',
             'The upper notes above G change from a sixth and fourth to a fifth and third. This explains the name 6/4–5/3. It often leads on to tonic at a perfect cadence.',
@@ -1021,6 +1115,13 @@
       parts: [
         {
           heading: 'Read the final two roots',
+          scoreColumn: 2,
+          scoreLabel: 'Cadence on the stave',
+          rowScores: [
+            T.score('[G,DGB]2 [CEGc]2 |]\nw: V I'),
+            T.score('[FAc]2 [CEG]2 |]\nw: IV I'),
+            T.score('[CEG]2 [G,B,D]2 |]\nw: I V'),
+          ],
           table: [
             ['Cadence', 'Chord pattern', 'C major example'],
             ['Perfect', 'V–I', 'G–B–D → C–E–G'],
@@ -1035,6 +1136,8 @@
         },
         {
           heading: 'A worked pair',
+          abc: T.score('[DFA]2 [GBd]2 |]\nw: V I', { key: T.keyByName['G major'] }),
+          caption: 'In G major, the signature supplies F sharp in the D major triad. D major resolving to G major forms a perfect cadence.',
           steps: [
             'In G major, the last two chords contain D–F♯–A and G–B–D.',
             'The roots are D and G.',
@@ -1096,6 +1199,8 @@
       parts: [
         {
           heading: 'Read a metronome mark',
+          abc: 'X:1\nM:3/4\nL:1/4\nQ:1/4=72\nK:C\nG A B | c2 z |]',
+          caption: 'The crotchet in the metronome mark gets one click. Each bar of this phrase contains three clicks at 72 per minute.',
           text: [
             'A mark of crotchet = 72 means 72 crotchet beats in one minute. In compound time a dotted-crotchet metronome mark can count the main beats. The note symbol is part of the instruction.',
             'Tempo words suggest a character as well as speed. Their precise metronome ranges vary with the music. Learn their relative meanings and read added words such as molto, poco and non troppo.',
@@ -1160,6 +1265,8 @@
       parts: [
         {
           heading: 'Dynamic levels and changes',
+          abc: T.score('!p!!crescendo(!C D E F | !crescendo)!!f!G2 z2 |]', { meter: '4/4' }),
+          caption: 'Start quietly at p. The opening hairpin grows wider towards the G marked f.',
           table: [
             ['Mark or word', 'Meaning'],
             ['ppp / pianississimo', 'Extremely quiet'],
@@ -1185,6 +1292,9 @@
         },
         {
           heading: 'Shape the notes',
+          scoreColumn: 0,
+          scoreLabel: 'Articulation on the stave',
+          rowScores: shortScores(['(G A)', '.G .A', '!wedge!G', '!tenuto!G', '!accent!G', '(.G .A)', '!fermata!G2']),
           table: [
             ['Sign or term', 'Performance'],
             ['legato / slur', 'Connect notes smoothly'],
@@ -1216,6 +1326,8 @@
       parts: [
         {
           heading: 'Character and expression',
+          abc: T.score('"^dolce"!p!(G A B c) | (B2 G2) |]', { meter: '4/4' }),
+          caption: 'Dolce asks for a sweet character. The slurs group the notes into phrases and p sets the quiet dynamic.',
           table: [
             ['Term', 'Meaning'],
             ['cantabile / cantando', 'In a singing manner'],
@@ -1318,6 +1430,8 @@
       parts: [
         {
           heading: 'French reference',
+          abc: T.score('"^doux"!p!G A B c | "^plus fort"!f!G4 |]', { meter: '4/4' }),
+          caption: 'Doux asks for a gentle sound in the first bar. Plus fort asks for a louder sound at the G in bar two.',
           table: [
             ['Term', 'Meaning'],
             ['à', 'To or at'],
@@ -1349,6 +1463,8 @@
         },
         {
           heading: 'German reference',
+          abc: T.score('"^ruhig"(G2 A2) | "^bewegt"B/c/ d/c/ B A |]', { meter: '4/4' }),
+          caption: 'Read ruhig above the sustained notes as calm and bewegt above the moving figure as animated.',
           table: [
             ['Term', 'Meaning'],
             ['langsam', 'Slow'],
@@ -1398,6 +1514,9 @@
       parts: [
         {
           heading: 'Read the shape of the decoration',
+          scoreColumn: 0,
+          scoreLabel: 'Ornament on the stave',
+          rowScores: shortScores(['!uppermordent!G2', '!lowermordent!G2', '!turn!G2', '!trill!G2', '{/f}g2', '{f}g2']),
           table: [
             ['Ornament', 'Characteristic motion'],
             ['Upper mordent', 'Principal note → upper neighbour → principal'],
@@ -1457,6 +1576,8 @@
       parts: [
         {
           heading: 'Strings, woodwind and brass',
+          abc: 'X:1\n%%score [ Violin Viola ]\nM:2/4\nL:1/4\nV:Violin clef=treble name="Violin"\nV:Viola clef=alto name="Viola"\nK:C\n[V:Violin] G A | B c |]\n[V:Viola] C D | E F |]',
+          caption: 'The violin reads the upper treble stave. The viola begins on middle C, on the middle line of the lower alto stave.',
           table: [
             ['Family', 'Instrument', 'Sound and usual notation'],
             ['Strings', 'Violin', 'Bowed or plucked string. Treble clef.'],
@@ -1532,6 +1653,8 @@
         },
         {
           heading: 'Short score and open score',
+          abc: 'X:1\n%%score { (S A) (T B) }\nM:4/4\nL:1/4\nV:S clef=treble\nV:A clef=treble\nV:T clef=bass\nV:B clef=bass\nK:C\n[V:S] e2 d2 | c4 |]\n[V:A] c2 B2 | G4 |]\n[V:T] G2 G2 | E4 |]\n[V:B] C,2 G,2 | C,4 |]',
+          caption: 'Four voices share two staves. On each stave, follow the upward stems for the upper voice and the downward stems for the lower voice.',
           text: [
             'SATB means soprano, alto, tenor and bass. Short score commonly puts soprano and alto on a treble stave, tenor and bass on a bass stave. Upward stems often show the upper voice and downward stems the lower voice on each stave.',
             'Open score uses separate staves. To rewrite a tenor part from bass clef in short score into octave-transposing treble clef, write it an octave above its sounding pitch. Keep the sounding note, rhythm and vertical alignment consistent.',
@@ -1553,6 +1676,8 @@
       parts: [
         {
           heading: 'Playing directions',
+          abc: T.score('!arpeggio![CEGc]2 [CEGc]2 |]'),
+          caption: 'The vertical wavy line tells the pianist to spread the first chord from the bottom up. Play the second chord together.',
           table: [
             ['Direction', 'Action'],
             ['una corda', 'Use the piano’s soft pedal'],
@@ -1576,6 +1701,8 @@
         },
         {
           heading: 'Following the music',
+          abc: T.score('|: C D E F |1 G4 :|2 c4 |]', { meter: '4/4' }),
+          caption: 'Play the ending marked 1 and repeat the opening bar. On the second pass, skip to ending 2.',
           table: [
             ['Mark', 'Route'],
             [
@@ -1621,6 +1748,8 @@
       parts: [
         {
           heading: 'Start with the frame',
+          abc: 'X:1\n%%score { R L }\nM:3/4\nL:1/4\nV:R clef=treble\nV:L clef=bass\nK:G\n[V:R] !p!G A B | z d2 |]\n[V:L] G,3- | G,2 D, |]',
+          caption: 'Read the brace, the one-sharp signature and 3/4. On the first beat of bar two, the right hand rests while the left-hand G continues.',
           steps: [
             'Read the instrument or voice name and every clef.',
             'Read the key signature and time signature.',
@@ -1694,6 +1823,8 @@
       parts: [
         {
           heading: 'Notes, attacks and duration',
+          abc: T.score('G-G2 z |]', { meter: '4/4' }),
+          caption: 'The two G noteheads make one attack. The tie carries the sound through beats two and three, and the rest fills beat four.',
           text: [
             'A notehead is a written symbol. A new attack begins a sound. A tied continuation has another notehead but no new attack. A rest has duration but no sounding attack.',
             'If asked for a particular occurrence of a note, check whether the question includes both hands or one part. For a scale degree, accidentals may change its precise pitch. For a bar number, use the printed numbering and account for an upbeat.',

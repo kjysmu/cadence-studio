@@ -7,6 +7,7 @@
     timer: '<circle cx="12" cy="14" r="7.5"/><path d="M12 14l2.8-3.7M9 2h6m-3 0v4m5.7 1.7 1.6-1.6"/>',
     layers: '<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
     play: '<path d="m8 5 10 7-10 7z" fill="currentColor" stroke-width="1.5"/>',
+    stop: '<rect x="5.5" y="5.5" width="13" height="13" rx="1.5" fill="currentColor" stroke="none"/>',
     check: '<path d="m4.5 12 5 5 10-11"/>',
     person: '<circle cx="12" cy="7.5" r="3.6"/><path d="M4.5 20v-1.1c0-3.6 3.1-6 7.5-6s7.5 2.4 7.5 6V20"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',

@@ -8,7 +8,8 @@
       return new Context();
     },
     onState = () => {},
-    onNotes = () => {},
+    onNotes,
+    onTime = () => {},
     frame = (fn) => requestAnimationFrame(fn),
     cancel = (id) => cancelAnimationFrame(id),
   } = {}) {
@@ -21,7 +22,7 @@
       if (frameId !== null) cancel(frameId);
       frameId = null;
       playing = false;
-      onNotes([]);
+      onNotes?.([]);
       onState(false, reason);
     }
     function stop() {
@@ -31,37 +32,46 @@
           voice.gain.gain.cancelScheduledValues(context.currentTime);
           voice.gain.gain.setTargetAtTime(0, context.currentTime, 0.008);
           voice.osc.stop(context.currentTime + 0.035);
-        } catch {}
+        } catch {
+          voice.osc.disconnect();
+          voice.gain.disconnect();
+        }
       }
       voices.clear();
       finish('stopped');
     }
-    async function play(events) {
+    async function play(events, durationSeconds) {
       if (
         !Array.isArray(events) ||
-        !events.length ||
-        events.length > 32 ||
+        (!events.length && durationSeconds === undefined) ||
+        (durationSeconds !== undefined && (!Number.isFinite(durationSeconds) || durationSeconds <= 0)) ||
         events.some(
           (e) =>
-            !Array.isArray(e.midis) ||
+            !Array.isArray(e?.midis) ||
             !e.midis.length ||
-            e.midis.length > 3 ||
-            e.midis.some((m) => !Number.isInteger(m) || m < 24 || m > 108) ||
+            e.midis.some((m) => !Number.isInteger(m) || m < 0 || m > 127) ||
             !Number.isFinite(e.at) ||
             e.at < 0 ||
-            e.at > 60 ||
             !Number.isFinite(e.duration) ||
             e.duration <= 0 ||
-            e.duration > 5,
+            !Number.isFinite(e.at + e.duration) ||
+            (e.volume !== undefined && (!Number.isFinite(e.volume) || e.volume < 0 || e.volume > 1)),
         )
       )
         throw Error('This example cannot be played.');
       stop();
       const ticket = generation;
       context ||= makeContext();
-      await context.resume();
+      try {
+        await context.resume();
+      } catch (error) {
+        if (ticket !== generation) return false;
+        throw error;
+      }
       if (ticket !== generation) return false;
       const start = context.currentTime + 0.035;
+      const soundingEnd = events.reduce((end, event) => Math.max(end, event.at + event.duration), 0);
+      const duration = Math.max(soundingEnd, durationSeconds ?? 0);
       playing = true;
       onState(true, 'playing');
       try {
@@ -71,15 +81,15 @@
               gain = context.createGain(),
               at = start + event.at,
               end = at + event.duration,
-              volume = 0.12 / event.midis.length,
+              volume = (0.12 * (event.volume ?? 1)) / event.midis.length,
               voice = { osc, gain };
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(frequency(midi), at);
             gain.gain.setValueAtTime(0, at);
-            gain.gain.linearRampToValueAtTime(volume, at + 0.012);
+            gain.gain.linearRampToValueAtTime(volume, at + Math.min(0.012, event.duration / 4));
             gain.gain.linearRampToValueAtTime(volume * 0.65, at + Math.min(0.12, event.duration / 2));
-            gain.gain.setValueAtTime(volume * 0.65, end);
-            gain.gain.linearRampToValueAtTime(0, end + 0.09);
+            gain.gain.setValueAtTime(volume * 0.65, end - Math.min(0.035, event.duration / 4));
+            gain.gain.linearRampToValueAtTime(0, end);
             osc.connect(gain);
             gain.connect(context.destination);
             voices.add(voice);
@@ -87,24 +97,33 @@
               osc.disconnect();
               gain.disconnect();
               voices.delete(voice);
-              if (ticket === generation && !voices.size) finish('ended');
+              if (ticket === generation && playing && !voices.size && durationSeconds === undefined)
+                finish('ended');
             };
             osc.start(at);
-            osc.stop(end + 0.1);
+            osc.stop(end);
           }
         let last = '';
         const tick = () => {
           if (ticket !== generation || !playing) return;
-          const elapsed = context.currentTime - start,
-            midis = events
-              .filter((e) => elapsed >= e.at && elapsed < e.at + e.duration)
-              .flatMap((e) => e.midis),
-            key = midis.join(',');
-          if (key !== last) {
-            onNotes(midis);
-            last = key;
+          const elapsed = context.currentTime - start;
+          if (durationSeconds !== undefined && elapsed >= duration) {
+            onTime(duration);
+            finish('ended');
+            return;
           }
-          frameId = frame(tick);
+          if (elapsed >= 0) onTime(elapsed);
+          if (onNotes) {
+            const midis = events
+              .filter((e) => elapsed >= e.at && elapsed < e.at + e.duration)
+              .flatMap((e) => e.midis);
+            const key = midis.join(',');
+            if (key !== last) {
+              onNotes(midis);
+              last = key;
+            }
+          }
+          if (ticket === generation && playing) frameId = frame(tick);
         };
         frameId = frame(tick);
         return true;

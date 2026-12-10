@@ -16,6 +16,9 @@
     return Math.floor((n - 1) / 7) * 12 + naturalWidths[i] + offset;
   }
   const intervalName = (n, q) => q + ' ' + ordinal(n);
+  const withArticle = (name) => (name.startsWith('augmented ') ? 'an ' : 'a ') + name;
+  // add() hashes the original prompt for saved progress. extras.prompt supplies the text shown to students.
+  const originalIntervalPrompt = (prompt) => prompt.replace('an augmented ', 'a augmented ');
   for (const name of ['C5', 'D5', 'E5', 'F5', 'F#5', 'G5', 'Ab5', 'A4', 'Bb4', 'B4', 'Eb4', 'G4', 'Db5']) {
     const upper = parse(name);
     for (const n of numbers)
@@ -37,8 +40,8 @@
           n +
           ' letter positions. Their distance of ' +
           semitones +
-          ' semitones gives a ' +
-          answer +
+          ' semitones gives ' +
+          withArticle(answer) +
           '.';
         add(
           'intervals',
@@ -75,7 +78,7 @@
             .map((q) => intervalName(n, q));
         for (const other of [n - 1, n + 1])
           if (other > 1) options.push(intervalName(other, available(other)[0]));
-        const simply = n > 8 ? ' Its simple equivalent is a ' + quality + ' ' + ordinal(n - 7) + '.' : '';
+        const simply = n > 8 ? ' Its simple equivalent is ' + withArticle(intervalName(n - 7, quality)) + '.' : '';
         const why =
           label(root, true) +
           ' to ' +
@@ -97,15 +100,17 @@
           why,
           { abc: stave([root, target], { clef }) },
         );
-        if ((n + root.l) % 3 === 0)
+        if ((n + root.l) % 3 === 0) {
+          const prompt = 'Build ' + withArticle(answer) + ' above the printed note. Middle C is C4.';
           add(
             'intervals',
             'Building intervals',
-            'Build a ' + answer + ' above the printed note. Middle C is C4.',
+            originalIntervalPrompt(prompt),
             label(target, true),
             [],
             why,
             {
+              prompt,
               abc: stave([root], { clef }),
               kind: 'note',
               entryClef: target.o >= 4 ? 'treble' : 'bass',
@@ -114,6 +119,7 @@
               intervalQuality: quality,
             },
           );
+        }
       }
   }
   for (const key of keys.filter((k) => !k.minor && k.count !== 0))
@@ -150,15 +156,17 @@
     }
   for (let n = 9; n <= 15; n++) {
     for (const q of available(n)) {
+      const prompt = 'Reduce ' + withArticle(intervalName(n, q)) + ' by one octave. Which interval remains?';
       add(
         'intervals',
         'Compound names',
-        'Reduce a ' + intervalName(n, q) + ' by one octave. Which interval remains?',
+        originalIntervalPrompt(prompt),
         intervalName(n - 7, q),
         available(n - 7)
           .map((x) => intervalName(n - 7, x))
           .concat([intervalName(n - 6, available(n - 6)[0])]),
         'Removing an octave reduces the interval number by seven and keeps its quality.',
+        { prompt },
       );
     }
   }
